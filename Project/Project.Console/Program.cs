@@ -82,22 +82,29 @@ internal class Program
                                     foreach (var s in strefaService.PobierzWszystkie())
                                         System.Console.WriteLine($"{s.Id}. {s.NazwaStrefy} ({s.Granice}) | Dopłata: {s.StawkaZaKm.FormatCena()}");
                                     break;
+
                                 case "2":
                                     var nowa = strefaService.DodajStrefe(
                                         Read("Nazwa strefy"),
                                         Read("Granice"),
                                         Positive("Dopłata za strefę"));
-                                    System.Console.WriteLine($"Dodano strefę #{nowa.Id}: {nowa.NazwaStrefy}.");
+                                    currentStrefaId = nowa.Id;
+                                    System.Console.WriteLine($"Dodano strefę #{nowa.Id}: {nowa.NazwaStrefy} (ustawiono jako aktywną).");
                                     break;
+
                                 case "3":
-                                    foreach (var s in strefaService.PobierzWszystkie())
-                                        System.Console.WriteLine($"{s.Id}. {s.NazwaStrefy}");
-                                    int sId = Int("ID strefy");
-                                    if (strefaService.PobierzPoId(sId) is null)
-                                        throw new InvalidOperationException("Nie znaleziono strefy.");
-                                    currentStrefaId = sId;
-                                    System.Console.WriteLine("Wybrano aktywną strefę.");
+                                    var strefy = strefaService.PobierzWszystkie().ToList();
+                                    var wybranaStrefa = WybierzZListy(
+                                        "Wybierz strefę dostaw:",
+                                        strefy,
+                                        s => $"{s.NazwaStrefy} ({s.Granice})");
+                                    if (wybranaStrefa != null)
+                                    {
+                                        currentStrefaId = wybranaStrefa.Id;
+                                        System.Console.WriteLine($"Wybrano aktywną strefę: {wybranaStrefa.NazwaStrefy}.");
+                                    }
                                     break;
+
                                 case "4":
                                     strefaService.UstawCennik(
                                         Positive("Nowa stawka bazowa"),
@@ -139,7 +146,7 @@ internal class Program
 
                                 case "2":
                                     foreach (var item in uzytkownikService.PobierzWszystkich())
-                                        System.Console.WriteLine($"{item.Id}. {item.ImieNazwisko} | {item.NumerTelefonu} | {item.Rola}");
+                                        System.Console.WriteLine($"#{item.Id} | {item.ImieNazwisko} | {item.NumerTelefonu} | {item.Rola}");
                                     break;
 
                                 case "3":
@@ -149,26 +156,56 @@ internal class Program
                                         ? (TypPojazdu)t
                                         : TypPojazdu.Dostawczy;
 
-                                    System.Console.Write("ID kuriera (0 jeśli brak): ");
-                                    int kurierId = int.TryParse(System.Console.ReadLine(), out int k) && k > 0 ? k : 0;
+                                    var nr = Read("Numer rejestracyjny");
+
+                                    var kurierzy = uzytkownikService.PobierzWszystkich()
+                                        .Where(x => x.Rola == RolaUzytkownika.Kurier)
+                                        .ToList();
+
+                                    int? kurierId = null;
+                                    if (kurierzy.Count > 0 && TakNie("Czy od razu przypisać kuriera do tego pojazdu?"))
+                                    {
+                                        var wybranyKurier = WybierzZListy(
+                                            "Dostępni kurierzy:",
+                                            kurierzy,
+                                            k => $"{k.ImieNazwisko} ({k.NumerTelefonu})");
+                                        kurierId = wybranyKurier?.Id;
+                                    }
 
                                     var p = pojazdService.DodajPojazd(new CreatePojazdDto
                                     {
                                         Typ = typ,
-                                        NumerRejestracyjny = Read("Numer rejestracyjny"),
-                                        PrzypisanyKurierId = kurierId > 0 ? kurierId : null
+                                        NumerRejestracyjny = nr,
+                                        PrzypisanyKurierId = kurierId
                                     });
-                                    System.Console.WriteLine($"Dodano pojazd #{p.IdPojazdu}: {p.NumerRejestracyjny}.");
+                                    System.Console.WriteLine($"Dodano pojazd #{p.IdPojazdu}: {p.NumerRejestracyjny} | Kurier: {p.PrzypisanyKurier?.ImieNazwisko ?? "Brak"}.");
                                     break;
 
                                 case "4":
                                     foreach (var v in pojazdService.PobierzWszystkie())
-                                        System.Console.WriteLine($"{v.IdPojazdu}. {v.NumerRejestracyjny} | {v.Typ} | Kurier: {v.PrzypisanyKurier?.ImieNazwisko ?? "Brak"}");
+                                        System.Console.WriteLine($"#{v.IdPojazdu} | {v.NumerRejestracyjny} | {v.Typ} | Kurier: {v.PrzypisanyKurier?.ImieNazwisko ?? "Brak"}");
                                     break;
 
                                 case "5":
-                                    pojazdService.PrzypiszKuriera(Int("ID pojazdu"), Int("ID kuriera"));
-                                    System.Console.WriteLine("Przypisano kuriera do pojazdu.");
+                                    var pojazdy = pojazdService.PobierzWszystkie().ToList();
+                                    var dostepniKurierzy = uzytkownikService.PobierzWszystkich()
+                                        .Where(x => x.Rola == RolaUzytkownika.Kurier)
+                                        .ToList();
+
+                                    var wybranyPojazd = WybierzZListy(
+                                        "Wybierz pojazd:",
+                                        pojazdy,
+                                        v => $"{v.NumerRejestracyjny} ({v.Typ}) [Obecny: {v.PrzypisanyKurier?.ImieNazwisko ?? "Brak"}]");
+                                    if (wybranyPojazd == null) break;
+
+                                    var kurierDoPrzypisania = WybierzZListy(
+                                        "Wybierz kuriera:",
+                                        dostepniKurierzy,
+                                        k => $"{k.ImieNazwisko} ({k.NumerTelefonu})");
+                                    if (kurierDoPrzypisania == null) break;
+
+                                    pojazdService.PrzypiszKuriera(wybranyPojazd.IdPojazdu, kurierDoPrzypisania.Id);
+                                    System.Console.WriteLine($"Przypisano kuriera {kurierDoPrzypisania.ImieNazwisko} do pojazdu {wybranyPojazd.NumerRejestracyjny}.");
                                     break;
                             }
                             break;
@@ -194,7 +231,7 @@ internal class Program
                                         Wymiary = Read("Wymiary (np. 30x20x15)"),
                                         AdresNadawcy = Read("Adres nadawcy"),
                                         AdresOdbiorcy = Read("Adres odbiorcy"),
-                                        KlientId = 3,
+                                        KlientId = uzytkownikService.PobierzWszystkich().FirstOrDefault(u => u.Rola == RolaUzytkownika.Klient)?.Id,
                                         StrefaDostawId = currentStrefaId
                                     });
                                     System.Console.WriteLine($"Utworzono paczkę #{paczka.IdPaczki} | Cena: {paczka.Cena.FormatCena()} | Status: {paczka.Status.ToPolishLabel()}");
@@ -206,21 +243,52 @@ internal class Program
                                     break;
 
                                 case "3":
-                                    int id = Int("ID paczki");
-                                    var status = paczkaService.SprawdzStatus(id);
-                                    System.Console.WriteLine(status.HasValue
-                                        ? $"Status paczki #{id}: {status.Value.ToPolishLabel()}"
-                                        : "Nie znaleziono paczki.");
+                                    var paczkiDoSprawdzenia = paczkaService.PobierzWszystkie().ToList();
+                                    var wybranaDoStatusu = WybierzZListy(
+                                        "Wybierz paczkę:",
+                                        paczkiDoSprawdzenia,
+                                        p => $"#{p.IdPaczki}: {p.AdresNadawcy} -> {p.AdresOdbiorcy}");
+                                    if (wybranaDoStatusu != null)
+                                    {
+                                        var status = paczkaService.SprawdzStatus(wybranaDoStatusu.IdPaczki);
+                                        System.Console.WriteLine($"Status paczki #{wybranaDoStatusu.IdPaczki}: {status?.ToPolishLabel() ?? "Nieznany"}");
+                                    }
                                     break;
 
                                 case "4":
-                                    paczkaService.PrzypiszPojazd(Int("ID paczki"), Int("ID pojazdu"));
-                                    System.Console.WriteLine("Przypisano pojazd, status zmieniono na 'W drodze'.");
+                                    var aktywnePaczki = paczkaService.PobierzWszystkie()
+                                        .Where(p => p.Status != StatusPaczki.Dostarczona && p.Status != StatusPaczki.Anulowana)
+                                        .ToList();
+                                    var paczkaDoAuta = WybierzZListy(
+                                        "Wybierz paczkę:",
+                                        aktywnePaczki,
+                                        p => $"#{p.IdPaczki}: {p.AdresOdbiorcy} [{p.Status.ToPolishLabel()}]");
+                                    if (paczkaDoAuta == null) break;
+
+                                    var dostepnePojazdy = pojazdService.PobierzWszystkie().ToList();
+                                    var autoDoPaczki = WybierzZListy(
+                                        "Wybierz pojazd:",
+                                        dostepnePojazdy,
+                                        v => $"{v.NumerRejestracyjny} ({v.Typ}) [Kurier: {v.PrzypisanyKurier?.ImieNazwisko ?? "Brak"}]");
+                                    if (autoDoPaczki == null) break;
+
+                                    paczkaService.PrzypiszPojazd(paczkaDoAuta.IdPaczki, autoDoPaczki.IdPojazdu);
+                                    System.Console.WriteLine($"Przypisano pojazd {autoDoPaczki.NumerRejestracyjny} do paczki #{paczkaDoAuta.IdPaczki} (status: W drodze).");
                                     break;
 
                                 case "5":
-                                    paczkaService.ZmienStatus(Int("ID paczki"), StatusPaczki.Anulowana);
-                                    System.Console.WriteLine("Paczka została anulowana.");
+                                    var paczkiDoAnulowania = paczkaService.PobierzWszystkie()
+                                        .Where(p => p.Status != StatusPaczki.Dostarczona && p.Status != StatusPaczki.Anulowana)
+                                        .ToList();
+                                    var paczkaAnulowana = WybierzZListy(
+                                        "Wybierz paczkę do anulowania:",
+                                        paczkiDoAnulowania,
+                                        p => $"#{p.IdPaczki}: {p.AdresNadawcy} -> {p.AdresOdbiorcy} [{p.Status.ToPolishLabel()}]");
+                                    if (paczkaAnulowana != null)
+                                    {
+                                        paczkaService.ZmienStatus(paczkaAnulowana.IdPaczki, StatusPaczki.Anulowana);
+                                        System.Console.WriteLine($"Anulowano paczkę #{paczkaAnulowana.IdPaczki}.");
+                                    }
                                     break;
                             }
                             break;
@@ -247,8 +315,18 @@ internal class Program
                                     break;
 
                                 case "2":
-                                    paczkaService.PotwierdzOdbior(Int("ID paczki"), oplacone: true);
-                                    System.Console.WriteLine("Potwierdzono odbiór paczki.");
+                                    var paczkiDoOdbioru = paczkaService.PobierzWszystkie()
+                                        .Where(p => p.Status != StatusPaczki.Dostarczona && p.Status != StatusPaczki.Anulowana)
+                                        .ToList();
+                                    var odebranaPaczka = WybierzZListy(
+                                        "Wybierz paczkę do potwierdzenia odbioru:",
+                                        paczkiDoOdbioru,
+                                        p => $"#{p.IdPaczki}: {p.AdresOdbiorcy} | {p.Cena.FormatCena()} | Opł.: {p.Oplacone.FormatOplacone()}");
+                                    if (odebranaPaczka != null)
+                                    {
+                                        paczkaService.PotwierdzOdbior(odebranaPaczka.IdPaczki, oplacone: true);
+                                        System.Console.WriteLine($"Potwierdzono odbiór paczki #{odebranaPaczka.IdPaczki}.");
+                                    }
                                     break;
 
                                 case "3":
@@ -298,6 +376,33 @@ internal class Program
         }
     }
 
+    static T? WybierzZListy<T>(string tytul, List<T> elementy, Func<T, string> opis) where T : class
+    {
+        if (elementy.Count == 0)
+        {
+            System.Console.WriteLine($"{tytul} Brak dostępnych pozycji.");
+            return null;
+        }
+
+        System.Console.WriteLine(tytul);
+        for (int i = 0; i < elementy.Count; i++)
+            System.Console.WriteLine($"  {i + 1}. {opis(elementy[i])}");
+        System.Console.WriteLine("  0. Anuluj wybór");
+
+        int numer = Int("Wybierz numer z listy");
+        if (numer < 1 || numer > elementy.Count)
+            return null;
+
+        return elementy[numer - 1];
+    }
+
+    static bool TakNie(string pytanie)
+    {
+        System.Console.Write($"{pytanie} (t/n): ");
+        var odp = (System.Console.ReadLine() ?? "").Trim().ToLowerInvariant();
+        return odp is "t" or "tak" or "y" or "yes" or "1";
+    }
+
     static string Menu(params string[] options)
     {
         foreach (var option in options) System.Console.WriteLine(option);
@@ -312,8 +417,8 @@ internal class Program
 
     static int Int(string label)
     {
-        if (!int.TryParse(Read(label), out int value) || value <= 0)
-            throw new FormatException($"{label}: wprowadź dodatnią liczbę całkowitą.");
+        if (!int.TryParse(Read(label), out int value) || value < 0)
+            throw new FormatException($"{label}: wprowadź poprawną liczbę całkowitą.");
         return value;
     }
 
