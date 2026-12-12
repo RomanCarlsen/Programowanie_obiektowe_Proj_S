@@ -1,0 +1,54 @@
+﻿using Project.DAL;
+using Project.DTO;
+using Project.Enums;
+using Project.Model;
+using Project.Services.Interfaces;
+
+namespace Project.Services.Services;
+
+public class PojazdService : IPojazdService
+{
+    private readonly DataStore _store;
+
+    public PojazdService(DataStore store) => _store = store;
+
+    public Pojazd DodajPojazd(CreatePojazdDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        if (string.IsNullOrWhiteSpace(dto.NumerRejestracyjny))
+            throw new ArgumentException("Numer rejestracyjny jest wymagany.");
+
+        var kurier = dto.PrzypisanyKurierId.HasValue
+            ? _store.Uzytkownicy.FirstOrDefault(u => u.Id == dto.PrzypisanyKurierId.Value && u.Rola == RolaUzytkownika.Kurier)
+            : null;
+
+        if (dto.PrzypisanyKurierId.HasValue && kurier is null)
+            throw new InvalidOperationException("Nie znaleziono kuriera o podanym ID.");
+
+        var p = new Pojazd
+        {
+            IdPojazdu = _store.GetNextPojazdId(),
+            Typ = dto.Typ,
+            NumerRejestracyjny = dto.NumerRejestracyjny.Trim().ToUpperInvariant(),
+            PrzypisanyKurierId = kurier?.Id,
+            PrzypisanyKurier = kurier
+        };
+
+        _store.Pojazdy.Add(p);
+        return p;
+    }
+
+    public void PrzypiszKuriera(int pojazdId, int kurierId)
+    {
+        var pojazd = _store.Pojazdy.FirstOrDefault(p => p.IdPojazdu == pojazdId)
+            ?? throw new InvalidOperationException("Nie znaleziono pojazdu.");
+
+        var kurier = _store.Uzytkownicy.FirstOrDefault(u => u.Id == kurierId && u.Rola == RolaUzytkownika.Kurier)
+            ?? throw new InvalidOperationException("Nie znaleziono kuriera o podanym ID.");
+
+        pojazd.PrzypisanyKurierId = kurier.Id;
+        pojazd.PrzypisanyKurier = kurier;
+    }
+
+    public IReadOnlyList<Pojazd> PobierzWszystkie() => _store.Pojazdy;
+}
