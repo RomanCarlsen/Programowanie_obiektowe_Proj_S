@@ -8,7 +8,7 @@ using Project.Services.Interfaces;
 using Project.Services.Services;
 
 namespace Project.Console;
-
+ 
 internal class Program
 {
     static void Main(string[] args)
