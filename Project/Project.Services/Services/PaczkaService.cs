@@ -127,9 +127,25 @@ public class PaczkaService : IPaczkaService
         sb.AppendLine("=== RAPORT SYSTEMU DOSTAW ===");
         sb.AppendLine($"Data wygenerowania: {DateTime.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine($"Cennik: baza {_strefaService.StawkaBazowa.FormatCena()}, za kg {_strefaService.StawkaZaKg.FormatCena()}");
-        sb.AppendLine($"Wszystkie paczki: {_store.Paczki.Count} | Dostarczone: {_store.Paczki.Count(p => p.Status == StatusPaczki.Dostarczona)} | W drodze: {_store.Paczki.Count(p => p.Status == StatusPaczki.WDrodze)}");
+        sb.AppendLine($"Wszystkie paczki: {_store.Paczki.Count}");
         sb.AppendLine($"Przychód (opłacone): {_store.Paczki.Where(p => p.Oplacone).Sum(p => p.Cena).FormatCena()}");
-        sb.AppendLine(new string('-', 60));
+
+        sb.AppendLine("--- Statystyka według statusu (LINQ GroupBy) ---");
+        var grupy = _store.Paczki
+            .GroupBy(p => p.Status)
+            .Select(g => new
+            {
+                Status = g.Key,
+                Ilosc = g.Count(),
+                Suma = g.Sum(p => p.Cena)
+            });
+
+        foreach (var g in grupy)
+        {
+            sb.AppendLine($"  {g.Status.ToPolishLabel()}: {g.Ilosc} szt. | Suma: {g.Suma.FormatCena()}");
+        }
+
+        sb.AppendLine(new string('-', 50));
 
         foreach (var p in _store.Paczki)
             sb.AppendLine($"#{p.IdPaczki} | {p.AdresNadawcy} -> {p.AdresOdbiorcy} | {p.Waga} kg | {p.Cena.FormatCena()} | Opł.: {p.Oplacone.FormatOplacone()} | {p.Status.ToPolishLabel()}");

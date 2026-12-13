@@ -2,10 +2,12 @@
 
 namespace Project.Model;
 
-public class Uzytkownik
+public class Uzytkownik : Osoba
 {
-    public int Id { get; set; }
-    public string ImieNazwisko { get; set; } = string.Empty;
-    public string NumerTelefonu { get; set; } = string.Empty;
     public RolaUzytkownika Rola { get; set; }
+
+    public override string PobierzOpis()
+    {
+        return $"[{Rola}] {ImieNazwisko} (tel. {NumerTelefonu})";
+    }
 }
