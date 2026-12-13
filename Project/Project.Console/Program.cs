@@ -18,7 +18,6 @@ internal class Program
         System.Console.OutputEncoding = System.Text.Encoding.UTF8;
         CultureInfo.CurrentCulture = new CultureInfo("pl-PL");
 
-        // Створюємо контекст бази даних SQLite через фабрику та dbPath
         var factory = new AppDbContextFactory();
         var dbPath = Path.Combine(AppContext.BaseDirectory, "kurier.db");
         var options = new DbContextOptionsBuilder<AppDbContext>()
