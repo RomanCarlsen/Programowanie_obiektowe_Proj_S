@@ -8,9 +8,9 @@ namespace Project.Services.Services;
 
 public class PojazdService : IPojazdService
 {
-    private readonly DataStore _store;
+    private readonly AppDbContext _db;
 
-    public PojazdService(DataStore store) => _store = store;
+    public PojazdService(AppDbContext db) => _db = db;
 
     public Pojazd DodajPojazd(CreatePojazdDto dto)
     {
@@ -19,7 +19,7 @@ public class PojazdService : IPojazdService
             throw new ArgumentException("Numer rejestracyjny jest wymagany.");
 
         var kurier = dto.PrzypisanyKurierId.HasValue
-            ? _store.Uzytkownicy.FirstOrDefault(u => u.Id == dto.PrzypisanyKurierId.Value && u.Rola == RolaUzytkownika.Kurier)
+            ? _db.Uzytkownicy.FirstOrDefault(u => u.Id == dto.PrzypisanyKurierId.Value && u.Rola == RolaUzytkownika.Kurier)
             : null;
 
         if (dto.PrzypisanyKurierId.HasValue && kurier is null)
@@ -27,28 +27,30 @@ public class PojazdService : IPojazdService
 
         var p = new Pojazd
         {
-            IdPojazdu = _store.GetNextPojazdId(),
             Typ = dto.Typ,
             NumerRejestracyjny = dto.NumerRejestracyjny.Trim().ToUpperInvariant(),
             PrzypisanyKurierId = kurier?.Id,
             PrzypisanyKurier = kurier
         };
 
-        _store.Pojazdy.Add(p);
+        _db.Pojazdy.Add(p);
+        _db.SaveChanges();
         return p;
     }
 
     public void PrzypiszKuriera(int pojazdId, int kurierId)
     {
-        var pojazd = _store.Pojazdy.FirstOrDefault(p => p.IdPojazdu == pojazdId)
+        var pojazd = _db.Pojazdy.FirstOrDefault(p => p.IdPojazdu == pojazdId)
             ?? throw new InvalidOperationException("Nie znaleziono pojazdu.");
 
-        var kurier = _store.Uzytkownicy.FirstOrDefault(u => u.Id == kurierId && u.Rola == RolaUzytkownika.Kurier)
+        var kurier = _db.Uzytkownicy.FirstOrDefault(u => u.Id == kurierId && u.Rola == RolaUzytkownika.Kurier)
             ?? throw new InvalidOperationException("Nie znaleziono kuriera o podanym ID.");
 
         pojazd.PrzypisanyKurierId = kurier.Id;
         pojazd.PrzypisanyKurier = kurier;
+        _db.SaveChanges();
     }
 
-    public IReadOnlyList<Pojazd> PobierzWszystkie() => _store.Pojazdy;
+    public IReadOnlyList<Pojazd> PobierzWszystkie() =>
+        _db.Pojazdy.ToList();
 }

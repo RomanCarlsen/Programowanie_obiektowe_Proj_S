@@ -6,9 +6,9 @@ namespace Project.Services.Services;
 
 public class StrefaDostawService : IStrefaDostawService
 {
-    private readonly DataStore _store;
+    private readonly AppDbContext _db;
 
-    public StrefaDostawService(DataStore store) => _store = store;
+    public StrefaDostawService(AppDbContext db) => _db = db;
 
     public decimal StawkaBazowa { get; private set; } = 10.00m;
     public decimal StawkaZaKg { get; private set; } = 2.50m;
@@ -22,13 +22,13 @@ public class StrefaDostawService : IStrefaDostawService
 
         var strefa = new StrefaDostaw
         {
-            Id = _store.GetNextStrefaId(),
             NazwaStrefy = nazwa.Trim(),
             Granice = granice.Trim(),
             StawkaZaKm = stawkaZaKm
         };
 
-        _store.StrefyDostaw.Add(strefa);
+        _db.StrefyDostaw.Add(strefa);
+        _db.SaveChanges();
         return strefa;
     }
 
@@ -42,7 +42,8 @@ public class StrefaDostawService : IStrefaDostawService
     }
 
     public StrefaDostaw? PobierzPoId(int id) =>
-        _store.StrefyDostaw.FirstOrDefault(s => s.Id == id);
+        _db.StrefyDostaw.FirstOrDefault(s => s.Id == id);
 
-    public IReadOnlyList<StrefaDostaw> PobierzWszystkie() => _store.StrefyDostaw;
+    public IReadOnlyList<StrefaDostaw> PobierzWszystkie() =>
+        _db.StrefyDostaw.ToList();
 }

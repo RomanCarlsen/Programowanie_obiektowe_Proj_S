@@ -7,9 +7,9 @@ namespace Project.Services.Services;
 
 public class WiadomoscService : IWiadomoscService
 {
-    private readonly DataStore _store;
+    private readonly AppDbContext _db;
 
-    public WiadomoscService(DataStore store) => _store = store;
+    public WiadomoscService(AppDbContext db) => _db = db;
 
     public Wiadomosc WyslijWiadomosc(SendWiadomoscDto dto)
     {
@@ -19,16 +19,17 @@ public class WiadomoscService : IWiadomoscService
 
         var w = new Wiadomosc
         {
-            Id = _store.GetNextWiadomoscId(),
             Nadawca = string.IsNullOrWhiteSpace(dto.Nadawca) ? "System" : dto.Nadawca.Trim(),
             Odbiorca = string.IsNullOrWhiteSpace(dto.Odbiorca) ? "Wszyscy" : dto.Odbiorca.Trim(),
             Tekst = dto.Tekst.Trim(),
             GodzinaWyslania = DateTime.Now
         };
 
-        _store.Wiadomosci.Add(w);
+        _db.Wiadomosci.Add(w);
+        _db.SaveChanges();
         return w;
     }
 
-    public IReadOnlyList<Wiadomosc> PobierzWszystkie() => _store.Wiadomosci;
+    public IReadOnlyList<Wiadomosc> PobierzWszystkie() =>
+        _db.Wiadomosci.ToList();
 }

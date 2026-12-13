@@ -1,4 +1,8 @@
-﻿using Project.DAL;
+﻿using System.Globalization;
+using System.IO;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
+using Project.DAL;
 using Project.DTO;
 using Project.Enums;
 using Project.Extensions;
@@ -12,13 +16,23 @@ internal class Program
     static void Main(string[] args)
     {
         System.Console.OutputEncoding = System.Text.Encoding.UTF8;
+        CultureInfo.CurrentCulture = new CultureInfo("pl-PL");
 
-        var store = new DataStore();
-        IStrefaDostawService strefaService = new StrefaDostawService(store);
-        IUzytkownikService uzytkownikService = new UzytkownikService(store);
-        IPojazdService pojazdService = new PojazdService(store);
-        IPaczkaService paczkaService = new PaczkaService(store, strefaService);
-        IWiadomoscService wiadomoscService = new WiadomoscService(store);
+        // Створюємо контекст бази даних SQLite через фабрику та dbPath
+        var factory = new AppDbContextFactory();
+        var dbPath = Path.Combine(AppContext.BaseDirectory, "kurier.db");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={dbPath}")
+            .Options;
+
+        using var db = options != null ? new AppDbContext(options) : factory.CreateDbContext(args);
+        db.Database.Migrate();
+
+        IStrefaDostawService strefaService = new StrefaDostawService(db);
+        IUzytkownikService uzytkownikService = new UzytkownikService(db);
+        IPojazdService pojazdService = new PojazdService(db);
+        IPaczkaService paczkaService = new PaczkaService(db, strefaService);
+        IWiadomoscService wiadomoscService = new WiadomoscService(db);
 
         while (true)
         {
@@ -29,7 +43,7 @@ internal class Program
             System.Console.WriteLine("3. Sprawdź status paczki");
             System.Console.WriteLine("4. Potwierdź odbiór paczki");
             System.Console.WriteLine("5. Optymalizuj trasę");
-            System.Console.WriteLine("6. Dodaj pracownika / pojazd");
+            System.Console.WriteLine("6. Dodaj pracownika / pojazd / pokaż osoby");
             System.Console.WriteLine("7. Ustaw cennik");
             System.Console.WriteLine("8. Generuj raport");
             System.Console.WriteLine("9. Wiadomości");
@@ -117,7 +131,7 @@ internal class Program
                                 NumerTelefonu = tel,
                                 Rola = rola
                             });
-                            System.Console.WriteLine($"Dodano #{u.Id}: {u.ImieNazwisko} ({u.Rola})");
+                            System.Console.WriteLine($"Dodano #{u.Id}: {u.PobierzOpis()}");
                         }
                         else if (sub == "2")
                         {
@@ -145,7 +159,7 @@ internal class Program
                             {
                                 foreach (var u in osoby)
                                 {
-                                    System.Console.WriteLine($"#{u.Id} | {u.ImieNazwisko} | {u.NumerTelefonu} | {u.Rola}");
+                                    System.Console.WriteLine($"#{u.Id} {u.PobierzOpis()}");
                                 }
                             }
                         }

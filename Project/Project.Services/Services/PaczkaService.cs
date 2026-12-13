@@ -10,12 +10,12 @@ namespace Project.Services.Services;
 
 public class PaczkaService : IPaczkaService
 {
-    private readonly DataStore _store;
+    private readonly AppDbContext _db;
     private readonly IStrefaDostawService _strefaService;
 
-    public PaczkaService(DataStore store, IStrefaDostawService strefaService)
+    public PaczkaService(AppDbContext db, IStrefaDostawService strefaService)
     {
-        _store = store;
+        _db = db;
         _strefaService = strefaService;
     }
 
@@ -28,19 +28,18 @@ public class PaczkaService : IPaczkaService
             throw new ArgumentException("Adres nadawcy i odbiorcy są wymagane.");
 
         var klient = dto.KlientId.HasValue
-            ? _store.Uzytkownicy.FirstOrDefault(u => u.Id == dto.KlientId.Value)
+            ? _db.Uzytkownicy.FirstOrDefault(u => u.Id == dto.KlientId.Value)
             : null;
 
         var strefa = dto.StrefaDostawId.HasValue
-            ? _store.StrefyDostaw.FirstOrDefault(s => s.Id == dto.StrefaDostawId.Value)
-            : _store.StrefyDostaw.FirstOrDefault();
+            ? _db.StrefyDostaw.FirstOrDefault(s => s.Id == dto.StrefaDostawId.Value)
+            : _db.StrefyDostaw.FirstOrDefault();
 
         decimal doplataStrefowa = strefa?.StawkaZaKm ?? 0m;
         decimal cena = Math.Round(_strefaService.StawkaBazowa + ((decimal)dto.Waga * _strefaService.StawkaZaKg) + doplataStrefowa, 2);
 
         var paczka = new Paczka
         {
-            IdPaczki = _store.GetNextPaczkaId(),
             Waga = dto.Waga,
             Wymiary = string.IsNullOrWhiteSpace(dto.Wymiary) ? "Standard" : dto.Wymiary.Trim(),
             AdresNadawcy = dto.AdresNadawcy.Trim(),
@@ -55,32 +54,34 @@ public class PaczkaService : IPaczkaService
             StrefaDostaw = strefa
         };
 
-        _store.Paczki.Add(paczka);
+        _db.Paczki.Add(paczka);
+        _db.SaveChanges();
         return paczka;
     }
 
     public StatusPaczki? SprawdzStatus(int idPaczki) =>
-        _store.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)?.Status;
+        _db.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)?.Status;
 
     public void PrzypiszPojazd(int idPaczki, int pojazdId)
     {
-        var paczka = _store.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)
+        var paczka = _db.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)
             ?? throw new InvalidOperationException("Nie znaleziono paczki.");
 
         if (paczka.Status is StatusPaczki.Dostarczona or StatusPaczki.Anulowana)
             throw new InvalidOperationException("Nie można przypisać pojazdu do zakończonej paczki.");
 
-        var pojazd = _store.Pojazdy.FirstOrDefault(v => v.IdPojazdu == pojazdId)
+        var pojazd = _db.Pojazdy.FirstOrDefault(v => v.IdPojazdu == pojazdId)
             ?? throw new InvalidOperationException("Nie znaleziono pojazdu.");
 
         paczka.PojazdId = pojazd.IdPojazdu;
         paczka.Pojazd = pojazd;
         paczka.Status = StatusPaczki.WDrodze;
+        _db.SaveChanges();
     }
 
     public void ZmienStatus(int idPaczki, StatusPaczki nowyStatus)
     {
-        var paczka = _store.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)
+        var paczka = _db.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)
             ?? throw new InvalidOperationException("Nie znaleziono paczki.");
 
         if (paczka.Status == StatusPaczki.Dostarczona)
@@ -88,11 +89,12 @@ public class PaczkaService : IPaczkaService
 
         paczka.Status = nowyStatus;
         paczka.DataGodzina = DateTime.Now;
+        _db.SaveChanges();
     }
 
     public bool PotwierdzOdbior(int idPaczki, bool oplacone = true)
     {
-        var paczka = _store.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)
+        var paczka = _db.Paczki.FirstOrDefault(p => p.IdPaczki == idPaczki)
             ?? throw new InvalidOperationException("Nie znaleziono paczki.");
 
         if (paczka.Status == StatusPaczki.Dostarczona)
@@ -103,12 +105,13 @@ public class PaczkaService : IPaczkaService
         paczka.Status = StatusPaczki.Dostarczona;
         if (oplacone) paczka.Oplacone = true;
         paczka.DataGodzina = DateTime.Now;
+        _db.SaveChanges();
         return true;
     }
 
     public List<Paczka> OptymalizujTrase(int? strefaId = null)
     {
-        var query = _store.Paczki
+        var query = _db.Paczki
             .Where(p => p.Status != StatusPaczki.Dostarczona && p.Status != StatusPaczki.Anulowana);
 
         if (strefaId.HasValue)
@@ -123,15 +126,16 @@ public class PaczkaService : IPaczkaService
 
     public string GenerujRaport()
     {
+        var paczki = _db.Paczki.ToList();
         var sb = new StringBuilder();
         sb.AppendLine("=== RAPORT SYSTEMU DOSTAW ===");
         sb.AppendLine($"Data wygenerowania: {DateTime.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine($"Cennik: baza {_strefaService.StawkaBazowa.FormatCena()}, za kg {_strefaService.StawkaZaKg.FormatCena()}");
-        sb.AppendLine($"Wszystkie paczki: {_store.Paczki.Count}");
-        sb.AppendLine($"Przychód (opłacone): {_store.Paczki.Where(p => p.Oplacone).Sum(p => p.Cena).FormatCena()}");
+        sb.AppendLine($"Wszystkie paczki: {paczki.Count}");
+        sb.AppendLine($"Przychód (opłacone): {paczki.Where(p => p.Oplacone).Sum(p => p.Cena).FormatCena()}");
 
         sb.AppendLine("--- Statystyka według statusu (LINQ GroupBy) ---");
-        var grupy = _store.Paczki
+        var grupy = paczki
             .GroupBy(p => p.Status)
             .Select(g => new
             {
@@ -147,11 +151,12 @@ public class PaczkaService : IPaczkaService
 
         sb.AppendLine(new string('-', 50));
 
-        foreach (var p in _store.Paczki)
+        foreach (var p in paczki)
             sb.AppendLine($"#{p.IdPaczki} | {p.AdresNadawcy} -> {p.AdresOdbiorcy} | {p.Waga} kg | {p.Cena.FormatCena()} | Opł.: {p.Oplacone.FormatOplacone()} | {p.Status.ToPolishLabel()}");
 
         return sb.ToString();
     }
 
-    public IReadOnlyList<Paczka> PobierzWszystkie() => _store.Paczki;
+    public IReadOnlyList<Paczka> PobierzWszystkie() =>
+        _db.Paczki.ToList();
 }
