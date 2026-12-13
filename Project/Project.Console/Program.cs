@@ -99,7 +99,7 @@ internal class Program
                         break;
 
                     case "6":
-                        System.Console.WriteLine("1 - Dodaj pracownika/kuriera, 2 - Dodaj pojazd");
+                        System.Console.WriteLine("1 - Dodaj pracownika/kuriera, 2 - Dodaj pojazd, 3 - Pokaż pracowników i kurierów");
                         string sub = System.Console.ReadLine() ?? "";
                         if (sub == "1")
                         {
@@ -107,14 +107,17 @@ internal class Program
                             string imie = System.Console.ReadLine() ?? "";
                             System.Console.Write("Telefon: ");
                             string tel = System.Console.ReadLine() ?? "";
+                            System.Console.WriteLine("Rola: 2 - Kurier, 3 - Pracownik");
+                            int rolaNum = int.Parse(System.Console.ReadLine() ?? "2");
+                            var rola = rolaNum == 3 ? RolaUzytkownika.Pracownik : RolaUzytkownika.Kurier;
 
                             var u = uzytkownikService.DodajPracownika(new CreateUzytkownikDto
                             {
                                 ImieNazwisko = imie,
                                 NumerTelefonu = tel,
-                                Rola = RolaUzytkownika.Kurier
+                                Rola = rola
                             });
-                            System.Console.WriteLine($"Dodano użytkownika #{u.Id}: {u.ImieNazwisko}");
+                            System.Console.WriteLine($"Dodano #{u.Id}: {u.ImieNazwisko} ({u.Rola})");
                         }
                         else if (sub == "2")
                         {
@@ -127,6 +130,24 @@ internal class Program
                                 NumerRejestracyjny = nr
                             });
                             System.Console.WriteLine($"Dodano pojazd #{v.IdPojazdu}: {v.NumerRejestracyjny}");
+                        }
+                        else if (sub == "3")
+                        {
+                            var osoby = uzytkownikService.PobierzWszystkich()
+                                .Where(u => u.Rola == RolaUzytkownika.Kurier || u.Rola == RolaUzytkownika.Pracownik)
+                                .ToList();
+
+                            if (osoby.Count == 0)
+                            {
+                                System.Console.WriteLine("Brak pracowników i kurierów.");
+                            }
+                            else
+                            {
+                                foreach (var u in osoby)
+                                {
+                                    System.Console.WriteLine($"#{u.Id} | {u.ImieNazwisko} | {u.NumerTelefonu} | {u.Rola}");
+                                }
+                            }
                         }
                         break;
 
