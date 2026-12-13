@@ -17,7 +17,6 @@ public class UnitTest1
     [SetUp]
     public void Setup()
     {
-        // Окрема база в пам'яті на кожен тест, щоб тести не заважали один одному
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
@@ -47,7 +46,6 @@ public class UnitTest1
             StrefaDostawId = 1
         });
 
-        // 10.00 (baza) + 2 * 2.50 (waga) + 2.50 (strefa 1) = 17.50
         Assert.That(paczka.Cena, Is.EqualTo(17.50m));
         Assert.That(paczka.Status, Is.EqualTo(StatusPaczki.Nadana));
     }
